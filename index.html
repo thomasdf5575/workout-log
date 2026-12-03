@@ -686,7 +686,7 @@ function isPR(t,b){
 // else heaviest weight; bodyweight-only by reps. Only that set can be a PR, so earlier, weaker
 // sets in the same session don't get the badge too.
 function setScore(t){const w=num(t.w),r=num(t.r);if(!(r>0))return -1;return w>0?(r<=12?e1rm(w,r):w)+1e6:r;}
-function prSetIndex(sets,b){let bi=-1,bs=-1;(sets||[]).forEach((t,j)=>{const sc=setScore(t);if(sc>bs||(sc===bs&&num(t.w)>num(sets[bi].w))){bs=sc;bi=j;}});return bi>=0&&isPR(sets[bi],b)?bi:-1;}
+function prSetIndex(sets,b){let bi=-1,bs=-1;(sets||[]).forEach((t,j)=>{const sc=setScore(t);if(sc<0)return;if(bi<0||sc>bs||(sc===bs&&num(t.w)>num(sets[bi].w))){bs=sc;bi=j;}});return bi>=0&&isPR(sets[bi],b)?bi:-1;}
 const sessPRs=s=>(s.exercises||[]).filter(e=>{const b=bestBefore(e.name,s.date,s.id,s.savedAt);return (e.sets||[]).some(t=>isPR(t,b));}).map(e=>e.name);
 // Double progression: hit the top of the rep range on every working set -> add one increment.
 function baselineFor(name){
@@ -1396,7 +1396,8 @@ function render(){
   if(!navigator.onLine) h+=`<div class="banner">You're offline. Logging still works and will sync when you're back online.</div>`;
   else if(S.stale) h+=`<div class="banner">Couldn't reach your account just now. What you see may be out of date; your changes are kept on this phone.${S.lastErr?`<br><span class="small">Details: ${esc(S.lastErr)}</span>`:""}</div>`;
   if(S.done){const x=S.sessions.find(y=>y.id===S.done.id);if(x){m.innerHTML=h+viewDone(x);m.scrollTop=S.done.animated?y:0;if(!S.done.animated){S.done.animated=true;animateDone(x);}return;}S.done=null;}
-  h+=(S.tab==="plan"&&needsWelcome())?viewWelcome():({plan:viewPlan,log:viewLog,history:viewHistory,setup:viewSetup})[S.tab]();
+  try{h+=(S.tab==="plan"&&needsWelcome())?viewWelcome():({plan:viewPlan,log:viewLog,history:viewHistory,setup:viewSetup})[S.tab]();}
+  catch(e){console.error(e);h+=`<div class="banner" role="alert">This page couldn't be shown because of a bug. Your data is safe. Details: ${esc(String(e&&e.message||e))}</div>`;}
   m.innerHTML=h; m.scrollTop=y;
   const mixUpd=()=>{const o=$("#mixOut"),t=mixText(S.gen.dur,mixOf(S.gen));if(o)o.textContent=t;const mx=$("#mix");if(mx)mx.setAttribute("aria-valuetext",t);};
   const r=$("#dur"); if(r) r.addEventListener("input",()=>{S.gen.dur=+r.value;$("#durOut").textContent=r.value+" min";mixUpd();});
