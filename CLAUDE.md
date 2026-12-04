@@ -1,6 +1,6 @@
 # Workout Log
 
-Personal workout-logging PWA for one user (the repo owner). No build step, no package manager, no tests.
+Personal workout-logging PWA for the repo owner and a few invited friends/family, each with a fully private log. No build step, no package manager, no tests.
 
 ## Files
 - `index.html`: the whole app (HTML, CSS, JS in one file). Exercise library is the `LIB_RAW` text block near the top of the script (`name|main muscles (1-3, comma-separated)|assisting muscles|equipment|type`).
@@ -10,7 +10,7 @@ Personal workout-logging PWA for one user (the repo owner). No build step, no pa
 - "Time available" (`S.gen.dur`) is training time only; warm-up (`WARM_MIN`) and cool-down (`COOL_MIN`) come on top, and `estMinutes` means training minutes.
 - PR badge: `prSetIndex()` picks the single best set of an exercise in a session (highest Epley e1RM up to 12 reps, else weight; reps for bodyweight) and only that set can be a PR.
 - After saving a new session, `S.done` shows the summary screen (`viewDone`/`animateDone`: count-up stats, PRs, confetti, weekly sets per muscle before → after with targets); respects prefers-reduced-motion.
-- Starting numbers (`settings.baselines`) are only entered on the first-run screen (`viewWelcome`, shown while `settings.onboarded` is false and there are no sessions); after that, logged sessions drive all suggestions. Saved sessions can be edited: `draftFromSession()` loads one into the log as a draft with `editing: true`.
+- Starting numbers (`settings.baselines`) are only entered on the first-run screen (`viewWelcome`: 4 steps in `WELCOME_STEPS`, about you / background / how you train incl. `viewLocations()` / recent lifts; shown while `settings.onboarded` is false and there are no sessions); after that, logged sessions drive all suggestions. Saved sessions can be edited: `draftFromSession()` loads one into the log as a draft with `editing: true`.
 - The exercise list is `LIB`: `DEFAULT_LIB` (from `LIB_RAW`) minus `settings.exLib.hidden`, with `settings.exLib.custom` entries added or replacing defaults of the same name. `rebuildLib()` runs on every render; edit the defaults in `LIB_RAW`, the person's own changes in Setup → Exercises.
 - Plan mix (`S.gen.mix`, % strength in steps of 25; 100 = strength only, 0 = conditioning only, else hybrid). `generate()` enforces it: no workout at 100, no strength part at 0. Conditioning plans and sessions carry `wod` ({format: fortime|amrap|emom|intervals|chipper, minutes, rounds, workSec, restSec, movements[]}); sessions add `score`, `rx`, `effort`. Each round of a weighted WOD movement counts ½ set (¼ for assisting muscles) in `weekVolume()`. The workout clock (`clockState`/`tickClock`) runs from the start timestamp with a 10 s countdown; beeps use Web Audio.
 - Locations (`settings.profiles[]`) have `eq` (keys of `EQUIP`) and optional available weights in `w` (see `WEIGHTED`, `availList`, `snapW`); suggestions and prompts only use weights available at the location.
@@ -27,6 +27,8 @@ Personal workout-logging PWA for one user (the repo owner). No build step, no pa
 - `garmin-sync.ts`: Supabase Edge Function `garmin-sync`. Exchanges the `GARMIN_API_KEY` secret (Garmin Connect Personal API key) for a 24 h token at personal.connectapi.garmin.com, pulls up to 28 days and upserts `garmin_days` / `garmin_activities` with the caller's JWT (RLS). Field names are read defensively; send `{debug:true}` to get raw response samples. Deployed by hand like `index.ts`.
 - `index.ts`: Supabase Edge Function `generate-plan` (calls the Anthropic API with a server-side key). Deployed by hand in the Supabase dashboard; not part of the website.
   It sends `output_config: {effort, format: json_schema}` (`PLAN_SCHEMA` must stay in sync with `normalizePlan()`/`normalizeWod()`), and logs token use to the `ai_calls` table, shown in Setup → AI usage. Keep prompts lean: `buildPrompt()` only includes the sections the chosen mix needs.
+
+- Multi-user: sign-ups stay disabled; the owner invites people from Supabase (Authentication → Users → Invite) and adds them to `ALLOWED_EMAILS`. An invite link (`type=invite` in the URL hash) shows the choose-a-password screen (`S.invite`, `S.recovery`). Data is separated by RLS only. Plans are capped per person per day (`DAILY_LIMIT`, default 3; only successful plans count, `quota` in the reply, shown in Setup → AI usage). Garmin is owner-only: `garmin-sync` refuses every account except `GARMIN_OWNER_EMAIL`, and `{check:true}` tells the app whether to show Setup → Garmin (`garminAvail()`). Texts shown to invited users must not ask them to change Supabase.
 
 ## Rules for every change
 - **Bump `VERSION` in `sw.js`** (`wl-vN` → `wl-vN+1`) whenever any site file changes, or installed phones keep the old version.

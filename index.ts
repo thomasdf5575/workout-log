@@ -3,7 +3,7 @@
 // Secrets to set (Supabase → Edge Functions → Secrets):
 //   ANTHROPIC_API_KEY  required
 //   ALLOWED_EMAILS     optional, comma-separated. If set, only these accounts can generate plans.
-//   DAILY_LIMIT        optional, plans per person per day (default 10)
+//   DAILY_LIMIT        optional, plans per person per day (default 3). Only successful plans count.
 //   ANTHROPIC_MODEL    optional (default claude-sonnet-5-5)
 //   ANTHROPIC_EFFORT   optional: low | medium | high (default medium). Lower = fewer thinking tokens.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -65,10 +65,11 @@ Deno.serve(async (req) => {
     if (allowed.length && !allowed.includes((user.email ?? "").toLowerCase())) {
       return json({ error: "not_allowed" }, 403);
     }
-    const limit = Number(Deno.env.get("DAILY_LIMIT") ?? "10");
-    const { data: count, error: usageError } = await sb.rpc("bump_ai_usage");
+    const limit = Number(Deno.env.get("DAILY_LIMIT") ?? "3");
+    const { data: today, error: usageError } = await sb.from("ai_usage").select("count")
+      .eq("user_id", user.id).eq("day", new Date().toISOString().slice(0, 10)).maybeSingle();
     if (usageError) { console.error(usageError); return json({ error: "usage_check_failed" }, 500); }
-    if (Number(count) > limit) return json({ error: "daily_limit", limit }, 429);
+    if (Number(today?.count ?? 0) >= limit) return json({ error: "daily_limit", limit }, 429);
 
     // 3. Check the request.
     const body = await req.json().catch(() => null);
@@ -118,7 +119,10 @@ Deno.serve(async (req) => {
     if (data.stop_reason === "refusal") return json({ error: "ai_refused", usage }, 502);
     if (data.stop_reason === "max_tokens") return json({ error: "ai_truncated", usage }, 502);
     const text = (data.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("");
-    return json({ text, usage });
+    // Count the plan only once it succeeded, so failed attempts don't use up the daily limit.
+    const { data: count, error: bumpError } = await sb.rpc("bump_ai_usage");
+    if (bumpError) console.error(bumpError);
+    return json({ text, usage, quota: { used: Number(count ?? 0), limit } });
   } catch (e) {
     console.error(e);
     return json({ error: "server_error" }, 500);
