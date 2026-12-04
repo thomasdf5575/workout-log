@@ -132,6 +132,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .chart{width:100%;height:auto;display:block}
 .chart text{fill:var(--muted);font-size:19px;font-family:var(--body)}
 .empty{padding:22px 12px;text-align:center;color:var(--muted);display:flex;flex-direction:column;gap:12px;align-items:center}
+.steps{display:flex;gap:6px;margin-top:4px}.steps span{flex:1;height:4px;border-radius:2px;background:var(--line,#ccc)}.steps span.on{background:var(--accent,#2b6)}
 .done-hero{text-align:center}
 .done-title{font-size:30px;margin:4px 0 2px;animation:pop .6s cubic-bezier(.2,1.6,.4,1) both}
 @keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
@@ -465,7 +466,7 @@ function defaultSettings(){return {
   experience:"intermediate", sex:"", style:"compound", priority:"both", perWeek:3, goals:"", limits:"",
   baselines:["Back squat","Barbell bench press","Deadlift","Overhead press","Barbell row","Pull-up"].map(name=>({name,w:"",r:""})),
   exLib:{custom:[],hidden:[]},
-  personal:{birthYear:"",height:"",weights:[]},
+  personal:{name:"",birthYear:"",height:"",weights:[]},
   emphasis:{quads:"emph",hamstrings:"emph",glutes:"emph",calves:"emph",back:"emph"},
   garmin:{enabled:false,keyExpires:""},
   lastGen:{mix:100,where:"gym",dur:60,energy:"normal",focus:"full",muscles:[]}
@@ -594,6 +595,7 @@ function configured(){return CFG.supabaseUrl&&!/YOUR-/.test(CFG.supabaseUrl)&&CF
 async function boot(){
   if(!configured()){S.mode="noconfig";render();return;}
   if(!window.supabase){S.mode="noconfig";S.authMsg="The sign-in library didn't load. Check your connection and reload.";render();return;}
+  if(/type=invite/.test(location.hash)){S.recovery=true;S.invite=true;} // read before supabase-js clears the hash
   sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   sb.auth.onAuthStateChange((event,session)=>{
     setTimeout(()=>{ // run outside the auth callback, as Supabase recommends
@@ -622,7 +624,7 @@ async function authSubmit(){
   try{
     if(S.recovery){
       const {error}=await sb.auth.updateUser({password:pass});
-      if(error) throw error; S.recovery=false; S.authMsg="Password updated."; 
+      if(error) throw error; S.recovery=false; S.authMsg=S.invite?"":"Password updated."; S.invite=false; 
     }else if(S.authMode==="reset"){
       const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
       if(error) throw error; S.authMsg="Check your email for a link to set a new password."; S.authMode="signin";
@@ -641,13 +643,13 @@ function viewAuth(){
   if(S.mode==="noconfig") return `<section class="card"><h2>Almost there</h2><p style="margin:0">${esc(S.authMsg||"This copy of the app isn't connected to a Supabase project yet. Open config.js and fill in your project URL and key, as described in SETUP.md.")}</p></section>`;
   if(S.mode==="loading") return `<section class="card"><div class="row"><span class="spinner" aria-hidden="true"></span><span>Loading…</span></div></section>`;
   const mode=S.recovery?"recovery":S.authMode||"signin";
-  const title={signin:"Sign in",signup:"Create your account",reset:"Reset your password",recovery:"Choose a new password"}[mode];
-  const btn={signin:"Sign in",signup:"Create account",reset:"Send reset link",recovery:"Save new password"}[mode];
+  const title={signin:"Sign in",signup:"Create your account",reset:"Reset your password",recovery:S.invite?"Welcome! Choose a password":"Choose a new password"}[mode];
+  const btn={signin:"Sign in",signup:"Create account",reset:"Send reset link",recovery:S.invite?"Save password":"Save new password"}[mode];
   return `<section class="card"><h2>${title}</h2>
-  <p class="muted small" style="margin:0">Your workouts are saved to your account and synced across your devices.</p>
+  <p class="muted small" style="margin:0">${mode==="recovery"&&S.invite?"You'll use it with your email to sign in on any device.":"Your workouts are saved to your account and synced across your devices."}</p>
   <form id="authForm" class="field" style="gap:12px" novalidate>
     ${mode!=="recovery"?`<div class="field"><label class="lbl" for="authEmail">Email</label><input type="email" id="authEmail" autocomplete="email" inputmode="email" required value="${esc(S.authEmail||"")}"></div>`:`<input type="hidden" id="authEmail" value="">`}
-    ${mode!=="reset"?`<div class="field"><label class="lbl" for="authPass">${mode==="recovery"?"New password":"Password"}</label><input type="password" id="authPass" autocomplete="${mode==="signin"?"current-password":"new-password"}" minlength="6" required></div>`:""}
+    ${mode!=="reset"?`<div class="field"><label class="lbl" for="authPass">${mode==="recovery"&&!S.invite?"New password":"Password"}</label><input type="password" id="authPass" autocomplete="${mode==="signin"?"current-password":"new-password"}" minlength="6" required></div>`:""}
     <button class="btn primary block" type="submit" ${S.authBusy?"disabled":""}>${S.authBusy?"Please wait…":btn}</button>
   </form>
   ${S.authMsg?`<div class="callout" role="status">${esc(S.authMsg)}</div>`:""}
@@ -806,10 +808,21 @@ function availableExercises(prof){return LIB.filter(x=>x.eq.every(q=>prof.eq.inc
    garmin_activities; the app reads those tables. Everything works without Garmin. */
 S.garmin={days:{},acts:[],busy:false,status:"",tryAt:0};
 const garminOn=()=>!!(S.settings.garmin&&S.settings.garmin.enabled);
+// Garmin is offered only to the account that owns the key (GARMIN_OWNER_EMAIL); the answer is cached per account.
+const garminAvail=()=>garminOn()||(user&&ls.get(k("garminAvail")))===true;
+let garminCheckBusy=false;
+async function garminCheck(){
+  if(garminOn()||!sb||!user||!navigator.onLine||garminCheckBusy||ls.get(k("garminAvail"))!=null) return;
+  garminCheckBusy=true;
+  try{const {data,error}=await sb.functions.invoke("garmin-sync",{body:{check:true}});if(!error&&data) ls.set(k("garminAvail"),data.available===true);else if(error&&error.context&&error.context.status===403) ls.set(k("garminAvail"),false);}
+  catch(e){}finally{garminCheckBusy=false;if(S.tab==="setup")softRender();}
+}
 const GARMIN_ERR={
   garmin_not_configured:"The GARMIN_API_KEY secret isn't set in Supabase yet.",
   garmin_key_rejected:"Garmin rejected the key. It may have expired or been deleted: create a new one and update the GARMIN_API_KEY secret.",
   not_allowed:"This account isn't on the list allowed to use the Garmin sync.",
+  not_owner:"Garmin sync is only set up for the app owner's watch.",
+  garmin_owner_missing:"Add the GARMIN_OWNER_EMAIL secret in Supabase (your sign-in email), then sync again.",
   not_signed_in:"Your sign-in has expired. Sign out and back in.",
   not_deployed:"The garmin-sync function isn't deployed in Supabase yet.",
   save_failed:"Garmin data arrived but couldn't be saved: run the latest schema.sql in Supabase."
@@ -1194,9 +1207,10 @@ let genToken=0;
 function parseJSONText(t){const a=t.indexOf("{"),b=t.lastIndexOf("}");if(a<0||b<a)throw new Error("no json");return JSON.parse(t.slice(a,b+1));}
 async function askClaude(messages){
   const {data,error}=await sb.functions.invoke("generate-plan",{body:{messages}});
-  if(error){let code="ai_failed",detail="";try{const st=error.context&&error.context.status;detail=st?`HTTP ${st}`:"";const b=await error.context.json();code=b.error||code;detail+=b.message?` · ${b.message}`:b.status?` · upstream ${b.status}`:"";}catch(e){detail=detail||String(error.message||"");}
-    const err=new Error(code);err.code=code;err.detail=`${code}${detail?" · "+detail:""}`;throw err;}
+  if(error){let code="ai_failed",detail="",limit=0;try{const st=error.context&&error.context.status;detail=st?`HTTP ${st}`:"";const b=await error.context.json();code=b.error||code;limit=b.limit||0;detail+=b.message?` · ${b.message}`:b.status?` · upstream ${b.status}`:"";}catch(e){detail=detail||String(error.message||"");}
+    const err=new Error(code);err.code=code;err.limit=limit;err.detail=code==="daily_limit"?"":`${code}${detail?" · "+detail:""}`;throw err;}
   if(!data||typeof data.text!=="string"){const err=new Error("bad");err.code="bad_reply";throw err;}
+  if(data.quota&&data.quota.limit) S.quota={...data.quota,day:todayISO()};
   return data.text;
 }
 async function generate(tweak){
@@ -1221,10 +1235,11 @@ async function generate(tweak){
     if(my!==genToken) return;
     console.error(e);
     const c=e&&e.code;
-    S.genError= c==="daily_limit"?"You've reached today's limit for new plans. Try again tomorrow, or reuse the current plan."
-      : c==="not_allowed"?"This account isn't on the list allowed to generate plans. Logging still works."
+    if(c==="daily_limit"&&e.limit) S.quota={used:e.limit,limit:e.limit,day:todayISO()};
+    S.genError= c==="daily_limit"?`You've used today's ${S.quota&&S.quota.limit?S.quota.limit+" ":""}new plans. Try again tomorrow, or reuse the current plan.`
+      : c==="not_allowed"?"This account can't generate plans yet: ask the person who invited you. Logging still works."
       : c==="not_signed_in"?"Your sign-in has expired. Sign out and back in, then try again."
-      : c==="server_not_configured"?"The plan generator isn't set up yet: the Anthropic API key is missing in Supabase (see SETUP.md, step 4)."
+      : c==="server_not_configured"?"The plan generator isn't set up yet (the app owner needs to add the Anthropic API key in Supabase)."
       : c==="ai_failed"||c==="server_error"||c==="usage_check_failed"?"The plan generator had a problem. Wait a moment, then tap Generate again."
       : c==="ai_truncated"?"The plan was too long and got cut off. Try a shorter session or fewer instructions, then tap Generate again."
       : c==="ai_refused"?"The AI declined this request. Rephrase anything unusual in your notes and try again."
@@ -1390,7 +1405,7 @@ function renderStatus(){
 function render(){
   syncWakeLock(); rebuildLib();
   const m=$("#main"); const y=m.scrollTop;
-  if(S.mode!=="ready"){$("#nav").innerHTML="";renderStatus();m.innerHTML=viewAuth();return;}
+  if(S.mode!=="ready"||S.recovery){$("#nav").innerHTML="";renderStatus();m.innerHTML=viewAuth();return;}
   renderNav();renderStatus();
   let h="";
   if(!navigator.onLine) h+=`<div class="banner">You're offline. Logging still works and will sync when you're back online.</div>`;
@@ -1415,7 +1430,7 @@ function viewDone(x){
   const max=Math.max(...gain.map(g=>Math.max(g.a,g.t[1])),1);
   const tile=(n,l,suffix="")=>`<div class="tile"><b data-count="${n}">${n.toLocaleString()}</b>${suffix}<span>${l}</span></div>`;
   let h=`<section class="card done-hero"><p class="lbl" style="margin:0">${fmtDate(x.date)}${x.planTitle?` · ${esc(x.planTitle)}`:""}</p>
-    <h2 class="done-title">${st.prs.length?"New record! 🏆":"Workout done! 💪"}</h2>
+    <h2 class="done-title">${(()=>{const nm=(S.settings.personal||{}).name;return st.prs.length?`New record${nm?", "+esc(nm):""}! 🏆`:`Workout done${nm?", "+esc(nm):""}! 💪`;})()}</h2>
     <div class="tiles">${x.durationMin?tile(x.durationMin,"minutes"):""}${st.sets?tile(st.sets,"sets"):""}${st.vol?tile(st.vol,"kg moved"):""}${x.wod&&scoreText(x)?`<div class="tile"><b>${esc(scoreText(x))}</b><span>${esc(wodTitle(x.wod))}</span></div>`:""}${st.prs.length?tile(st.prs.length,st.prs.length===1?"record":"records"):""}</div>
     ${st.prs.length?`<div class="prs">${st.prs.map(p=>`<div class="row between small"><span><span class="pr">PR</span> ${esc(p.name)}</span><b>${esc(p.txt)}</b></div>`).join("")}</div>`:""}</section>`;
   if(gain.length) h+=`<section class="card"><h2>Your week</h2><p class="muted small" style="margin:0">Working sets per muscle over the last 7 days, with what this session added.</p>
@@ -1445,20 +1460,34 @@ function chip(label,on,a,v,extra=""){return `<button class="chip ${extra}" data-
 
 // First-run screen: shown on the Plan tab until the person finishes or skips it, if they have no sessions yet.
 const needsWelcome=()=>S.mode==="ready"&&!S.firstPull&&!S.settings.onboarded&&!S.sessions.length&&!S.draft;
+const WELCOME_STEPS=["About you","Your background","How you train","Recent lifts"];
 function viewWelcome(){
-  const st=S.settings, pk=prioOf(st);
-  let h=`<section class="card"><h2>Welcome</h2><p style="margin:0">A few questions so your first plans fit you. Everything can be changed later in Setup.</p></section>
-  <section class="card"><h2>Your training</h2>
-  <div class="field"><p class="lbl">Priority</p><div class="seg">${Object.entries(PRIORITIES).map(([k,p])=>chip(p.label,pk===k,"priority",k)).join("")}</div><p class="muted small" style="margin:6px 0 0">${esc(PRIORITIES[pk].about)} About ${weeklyTarget(st).join("–")} sets per muscle per week at your experience level.</p></div>
-  <div class="field"><p class="lbl">Strength sessions per week</p><div class="seg">${[1,2,3,4,5,6].map(n=>chip(String(n),(Math.round(num(st.perWeek))||3)===n,"per-week",n)).join("")}</div></div>
-  <div class="field"><p class="lbl">Sex</p><div class="seg">${chip("Male",st.sex==="male","sex","male")}${chip("Female",st.sex==="female","sex","female")}</div><p class="muted small" style="margin:6px 0 0">Only used for default weights in conditioning workouts (e.g. wall ball 9 or 6 kg).</p></div>
-  <div class="field"><label class="lbl" for="exp">Experience</label><select id="exp" data-in="exp">${Object.entries(EXPERIENCE).map(([x,e])=>`<option value="${x}" ${expOf(st)===x?"selected":""}>${e.label}</option>`).join("")}</select><p class="muted small" style="margin:6px 0 0">${esc(EXPERIENCE[expOf(st)].about)}</p></div></section>`;
+  const st=S.settings, pk=prioOf(st), p=st.personal||{}, n=Math.min(3,Math.max(0,S.welStep||0)), w=currentWeight();
+  let h=`<section class="card"><h2>${n===0?"Welcome":esc(WELCOME_STEPS[n])}</h2><p class="muted small" style="margin:0">Step ${n+1} of ${WELCOME_STEPS.length}${n===0?" · A few questions so your plans fit you. Everything can be changed later in Setup.":""}</p>
+  <div class="steps" aria-hidden="true">${WELCOME_STEPS.map((_,i)=>`<span class="${i<=n?"on":""}"></span>`).join("")}</div></section>`;
+  if(n===0) h+=`<section class="card">
+  <div class="field"><label class="lbl" for="pName">First name</label><input type="text" id="pName" data-in="p-name" autocomplete="given-name" value="${esc(p.name||"")}"></div>
+  <div class="field"><p class="lbl">Sex</p><div class="seg">${chip("Male",st.sex==="male","sex","male")}${chip("Female",st.sex==="female","sex","female")}</div><p class="muted small" style="margin:6px 0 0">Used for default weights in conditioning workouts (e.g. wall ball 9 or 6 kg).</p></div>
+  <div class="row" style="flex-wrap:nowrap;gap:10px">
+    <div class="field" style="flex:1"><label class="lbl" for="pBirth">Birth year</label><input type="number" inputmode="numeric" id="pBirth" data-in="p-birth" value="${esc(p.birthYear||"")}"></div>
+    <div class="field" style="flex:1"><label class="lbl" for="pHeight">Height (cm)</label><input type="number" inputmode="decimal" id="pHeight" data-in="p-height" value="${esc(p.height||"")}"></div>
+    <div class="field" style="flex:1"><label class="lbl" for="pWNow">Weight (kg)</label><input type="number" inputmode="decimal" step="0.1" id="pWNow" data-in="p-weight-now" value="${esc(w?String(w.kg):"")}"></div></div>
+  <p class="muted small" style="margin:0">Age, height and weight help pick starting weights and judge bodyweight exercises. All optional.</p></section>`;
+  if(n===1) h+=`<section class="card">
+  <div class="field"><label class="lbl" for="exp">Experience</label><select id="exp" data-in="exp">${Object.entries(EXPERIENCE).map(([x,e])=>`<option value="${x}" ${expOf(st)===x?"selected":""}>${e.label}</option>`).join("")}</select><p class="muted small" style="margin:6px 0 0">${esc(EXPERIENCE[expOf(st)].about)}</p></div>
+  <div class="field"><label class="lbl" for="goals">Goals</label><textarea id="goals" data-in="goals" placeholder="e.g. Get stronger, run a 10 km, look after my back">${esc(st.goals)}</textarea></div>
+  <div class="field"><label class="lbl" for="limits">Injuries, limitations and exercises to avoid</label><textarea id="limits" data-in="limits" placeholder="e.g. Sore left shoulder: no overhead pressing">${esc(st.limits)}</textarea></div></section>`;
+  if(n===2) h+=`<section class="card">
+  <div class="field"><p class="lbl">Priority</p><div class="seg">${Object.entries(PRIORITIES).map(([k,x])=>chip(x.label,pk===k,"priority",k)).join("")}</div><p class="muted small" style="margin:6px 0 0">${esc(PRIORITIES[pk].about)} About ${weeklyTarget(st).join("–")} sets per muscle per week at your experience level.</p></div>
+  <div class="field"><p class="lbl">Strength sessions per week</p><div class="seg">${[1,2,3,4,5,6].map(x=>chip(String(x),(Math.round(num(st.perWeek))||3)===x,"per-week",x)).join("")}</div></div></section>`+viewLocations();
+  if(n===3){
   h+=`<section class="card"><h2>Recent lifts <span class="muted small">(optional)</span></h2><p class="muted small" style="margin:0">For any lift you already do, enter a recent set you managed with good form, e.g. 80 kg × 5. Until you log the lift, the app starts you a little below it. Leave kg empty for bodyweight moves. For dumbbells, enter the weight of one dumbbell.</p>
   <datalist id="libnames">${LIB.map(x=>`<option value="${esc(x.name)}"></option>`).join("")}</datalist>
   ${(st.baselines||[]).map((b,i)=>`<div class="prof" style="gap:6px"><div class="row" style="flex-wrap:nowrap"><label class="sr" for="bn-${i}">Lift</label><input type="text" id="bn-${i}" list="libnames" data-in="bl" data-f="name" data-i="${i}" value="${esc(b.name)}" placeholder="Lift" style="flex:1;min-width:0"><button class="btn ghost danger xbtn" data-a="bl-del" data-i="${i}" aria-label="Remove ${esc(b.name)}">✕</button></div>
     <div class="row" style="flex-wrap:nowrap"><label class="sr" for="bw-${i}">Weight in kg</label><input type="text" inputmode="decimal" id="bw-${i}" data-in="bl" data-f="w" data-i="${i}" value="${esc(b.w)}" placeholder="kg" style="width:90px;text-align:center"><span class="muted">kg ×</span><label class="sr" for="br-${i}">Reps</label><input type="text" inputmode="numeric" id="br-${i}" data-in="bl" data-f="r" data-i="${i}" value="${esc(b.r)}" placeholder="reps" style="width:80px;text-align:center"><span class="muted small" id="blh-${i}" style="flex:1">${blText(b)}</span></div></div>`).join("")}
   <button class="btn" data-a="bl-add" style="align-self:flex-start">Add a lift</button><p class="muted small" style="margin:0">You can also skip this: log a recent workout on the Log tab (set its date to the past) and the planner starts from that.</p></section>`;
-  h+=`<button class="btn primary block" data-a="welcome-done">Continue</button>`;
+  }
+  h+=`<div class="row" style="flex-wrap:nowrap;gap:10px">${n>0?`<button class="btn" data-a="welcome-step" data-v="${n-1}">Back</button>`:""}<button class="btn primary" style="flex:1" data-a="${n<3?"welcome-step":"welcome-done"}" data-v="${n+1}">${n<3?"Next":"Start planning"}</button></div>`;
   return h;
 }
 function viewPlan(){
@@ -1709,7 +1738,8 @@ function viewAiUsage(){
   const u=S.aiUsage;
   const body=!u?"Loading…":u.error?"Not available yet: run the latest schema.sql in Supabase and update the plan generator.":!u.n?"No plans logged in the last 30 days.":
     `${u.n} plan${u.n===1?"":"s"} · on average ${u.inAvg.toLocaleString()} tokens in, ${u.outAvg.toLocaleString()} out (incl. thinking) · about $${u.cost.toFixed(u.cost<1?3:2)} in total`;
-  return `<section class="card"><h2>AI usage</h2><p class="muted small" style="margin:0">Last 30 days, estimated from API list prices.</p><p class="small" style="margin:0">${esc(body)}</p></section>`;
+  const q=S.quota&&S.quota.day===todayISO()?S.quota:null;
+  return `<section class="card"><h2>AI usage</h2>${q?`<p class="small" style="margin:0"><b>Today: ${q.used} of ${q.limit} plans</b></p>`:""}<p class="muted small" style="margin:0">Last 30 days, estimated from API list prices.</p><p class="small" style="margin:0">${esc(body)}</p></section>`;
 }
 function viewPersonal(){
   const st=S.settings, p=st.personal||{}, gp=S.garmin.profile||{}, w=currentWeight(), tr=weightTrend();
@@ -1717,6 +1747,7 @@ function viewPersonal(){
   const gHint=v=>v?`From Garmin: ${v}`:"";
   return `<section class="card"><h2>Personal info</h2><p class="muted small" style="margin:0">Used to set starting weights, judge bodyweight exercises and tailor plans.</p>
   <div class="field"><p class="lbl">Sex</p><div class="seg">${chip("Male",st.sex==="male","sex","male")}${chip("Female",st.sex==="female","sex","female")}</div><p class="muted small" style="margin:6px 0 0">Only used for default weights in conditioning workouts (e.g. wall ball 9 or 6 kg).</p></div>
+  <div class="field"><label class="lbl" for="pName">First name</label><input type="text" id="pName" data-in="p-name" autocomplete="given-name" value="${esc(p.name||"")}"></div>
   <div class="field"><label class="lbl" for="exp">Experience</label><select id="exp" data-in="exp">${Object.entries(EXPERIENCE).map(([x,e])=>`<option value="${x}" ${expOf(st)===x?"selected":""}>${e.label}</option>`).join("")}</select><p class="muted small" style="margin:6px 0 0">${esc(EXPERIENCE[expOf(st)].about)}</p></div>
   <div class="field"><label class="lbl" for="goals">Goals</label><textarea id="goals" data-in="goals" placeholder="e.g. Stronger legs and back for badminton, stay injury-free, some muscle">${esc(st.goals)}</textarea></div>
   <div class="field"><label class="lbl" for="limits">Limitations and exercises to avoid</label><textarea id="limits" data-in="limits" placeholder="e.g. No behind-the-neck presses. Go easy on deep knee flexion.">${esc(st.limits)}</textarea></div>
@@ -1757,27 +1788,31 @@ function viewGarmin(){
     <button class="btn ghost" data-a="garmin-diag" style="align-self:flex-start">Copy diagnostics</button><p class="muted small" style="margin:0">Copies a sample of what Garmin returned, to check that the app reads it correctly.</p></section>`;
   return h;
 }
-function viewSetup(){
+function viewLocations(){
   const st=S.settings;
-  let h=`<div class="row between" style="position:sticky;top:0;z-index:2;background:var(--bg);padding:4px 0"><span class="muted small" id="saveState" role="status">Changes save automatically</span><button class="btn primary" data-a="settings-save">Save</button></div>`;
-  const locH=`<section class="card"><h2>Locations and equipment</h2><p class="muted small" style="margin:0">The generator only picks exercises you can do with what's ticked. Bodyweight work is always allowed.</p>
+  return `<section class="card"><h2>Locations and equipment</h2><p class="muted small" style="margin:0">The generator only picks exercises you can do with what's ticked. Bodyweight work is always allowed.</p>
   ${st.profiles.map((p,i)=>`<div class="prof"><div class="row" style="flex-wrap:nowrap"><label class="sr" for="pn-${i}">Location name</label><input type="text" id="pn-${i}" data-in="prof-name" data-i="${i}" value="${esc(p.name)}">${st.profiles.length>1?`<button class="btn ghost danger xbtn" data-a="prof-del" data-i="${i}" aria-label="Delete ${esc(p.name)}">✕</button>`:""}</div>
     <p class="lbl" style="margin:0">Strength</p><div class="seg">${EQUIP_STRENGTH.map(k=>chip(EQUIP[k],p.eq.includes(k),"prof-eq",i+"|"+k,"sm")).join("")}</div>
     <p class="lbl" style="margin:0">Conditioning</p><div class="seg">${Object.keys(EQUIP).filter(k=>!EQUIP_STRENGTH.includes(k)).map(k=>chip(EQUIP[k],p.eq.includes(k),"prof-eq",i+"|"+k,"sm")).join("")}</div>
     ${viewWeights(p,i)}</div>`).join("")}
   <button class="btn" data-a="prof-add">Add a location</button></section>`;
+}
+function viewSetup(){
+  const st=S.settings;
+  let h=`<div class="row between" style="position:sticky;top:0;z-index:2;background:var(--bg);padding:4px 0"><span class="muted small" id="saveState" role="status">Changes save automatically</span><button class="btn primary" data-a="settings-save">Save</button></div>`;
+  const locH=viewLocations();
   const back=`<button class="btn ghost" data-a="setup-back" style="align-self:flex-start">← Setup</button>`;
   if(S.setupPage==="locations") return h+back+locH;
   if(S.setupPage==="personal") return h+back+viewPersonal();
   if(S.setupPage==="garmin") return h+back+viewGarmin();
-  const w=currentWeight(), kd=garminKeyDays(), g=S.garmin;
+  const w=currentWeight(), kd=garminKeyDays(), g=S.garmin; garminCheck();
   const perSum=[st.sex?cap(st.sex):"",w?`${w.kg} kg`:"",EXPERIENCE[expOf(st)].label].filter(Boolean).join(" · ");
   const garSum=!garminOn()?"Not connected":kd!==null&&kd<=14?`⚠ Key ${kd<0?"expired":`expires in ${kd} day${kd===1?"":"s"}`}`:g.busy?"Syncing…":g.status&&!g.syncAt?"Not synced yet":g.syncAt?`Synced ${agoText(g.syncAt)}`:"Not synced yet";
   const row=(v,t,sub)=>`<button data-a="setup-page" data-v="${v}"><span><b>${t}</b><br><span class="muted small">${esc(sub)}</span></span><span aria-hidden="true">›</span></button>`;
   h+=`<section class="card"><div class="exlist">
     ${row("personal","Personal info",perSum)}
     ${row("locations","Locations and equipment",st.profiles.map(x=>x.name).join(", "))}
-    ${row("garmin","Garmin",garSum)}</div></section>`;
+    ${garminAvail()?row("garmin","Garmin",garSum):""}</div></section>`;
   h+=viewLibrary();
   const pk=prioOf(st);
   h+=`<section class="card"><h2>Training</h2>
@@ -1790,7 +1825,7 @@ function viewSetup(){
   h+=viewAiUsage();
   h+=`<section class="card"><h2>Your account</h2><p class="muted small" style="margin:0">Signed in as <b>${esc(user&&user.email||"")}</b>. Your log is saved to this account and synced across your devices.</p>
   ${S.confirm==="signout"?`<div class="inline-confirm"><span class="small">Some changes haven't synced yet and will be lost if you sign out now.</span><button class="btn danger" data-a="signout">Sign out anyway</button><button class="btn" data-a="confirm-no">Stay signed in</button></div>`:`<button class="btn" data-a="signout">Sign out</button>`}</section>
-  <section class="card"><h2>Backup and import</h2><p class="muted small" style="margin:0">Copy a backup any time. To bring over your history from the claude.ai version, copy its backup there (Setup → Copy backup) and paste it below.</p>
+  <section class="card"><h2>Backup and import</h2><p class="muted small" style="margin:0">Copy a backup any time. To restore or bring over a log, paste a backup below.</p>
   <button class="btn" data-a="export">Copy backup to clipboard</button>
   <div class="field"><label class="lbl" for="imp">Restore or import</label><textarea id="imp" placeholder="Paste a backup here"></textarea></div>
   <button class="btn" data-a="import">Import sessions from backup</button></section>`;
@@ -1897,6 +1932,7 @@ document.addEventListener("click",async ev=>{
     case "auth-mode": S.authMode=v;S.authMsg="";const em=$("#authEmail");if(em)S.authEmail=em.value;break;
     case "signout": {if(queue().length&&S.confirm!=="signout"){S.confirm="signout";break;}S.confirm=null;await sb.auth.signOut();setUser(null);return;}
     case "style": st.style=v;saveSettings();break;
+    case "welcome-step": S.welStep=+v;render();$("#main").scrollTop=0;return;
     case "welcome-done": st.baselines=(st.baselines||[]).filter(b=>b.name&&num(b.r)>0);st.onboarded=true;await saveSettings();flush();$("#main").scrollTop=0;break;
     case "sex": st.sex=st.sex===v?"":v;saveSettings();break;
     case "emph": {const [m,e]=v.split("|");if(MUSCLES.includes(m)&&EMPHASIS[e]){st.emphasis={...(st.emphasis||{}),[m]:e};saveSettings();}break;}
@@ -1938,6 +1974,8 @@ document.addEventListener("input",ev=>{
     case "bl": {const b=st.baselines[+t.dataset.i];const f=t.dataset.f;b[f]=f==="name"?t.value:t.value.replace(/[^0-9.,]/g,"");const el=$("#blh-"+t.dataset.i);if(el)el.textContent=blText(b);saveSettingsSoon();break;}
     case "exp": st.experience=EXPERIENCE[t.value]?t.value:"intermediate";saveSettings();render();break;
     case "goals": st.goals=t.value;saveSettingsSoon();break;
+    case "p-name": st.personal=st.personal||{};st.personal.name=t.value.slice(0,40);saveSettingsSoon();break;
+    case "p-weight-now": {const kgv=num(t.value);if(!(kgv>=25&&kgv<=350))break;st.personal=st.personal||{};const d=todayISO();st.personal.weights=[{date:d,kg:Math.round(kgv*10)/10},...(st.personal.weights||[]).filter(x=>x.date!==d)].slice(0,120);saveSettingsSoon();break;}
     case "p-birth": st.personal=st.personal||{};st.personal.birthYear=t.value.replace(/[^0-9]/g,"").slice(0,4);saveSettingsSoon();break;
     case "p-height": st.personal=st.personal||{};st.personal.height=t.value.replace(/[^0-9.,]/g,"");saveSettingsSoon();break;
     case "garmin-exp": st.garmin={...(st.garmin||{}),keyExpires:/^\d{4}-\d{2}-\d{2}$/.test(t.value)?t.value:""};saveSettingsSoon();break;

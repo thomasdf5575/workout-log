@@ -3,6 +3,8 @@
 // compact daily summary (garmin_days) and activity list (garmin_activities).
 // Secrets to set (Supabase → Edge Functions → Secrets):
 //   GARMIN_API_KEY   required. Created at connect.garmin.com → Settings → Personal API.
+//   GARMIN_OWNER_EMAIL required. The one account the key belongs to: every other account is refused,
+//                      so the owner's Garmin data never lands in someone else's account.
 //   ALLOWED_EMAILS   optional, shared with generate-plan. If set, only these accounts can sync.
 // Request body: { today: "YYYY-MM-DD" (the phone's local date), days: 1-28, debug?: true }
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
@@ -78,9 +80,15 @@ Deno.serve(async (req) => {
     const allowed = (Deno.env.get("ALLOWED_EMAILS") ?? "")
       .split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
     if (allowed.length && !allowed.includes((user.email ?? "").toLowerCase())) return json({ error: "not_allowed" }, 403);
+    const owner = (Deno.env.get("GARMIN_OWNER_EMAIL") ?? "").trim().toLowerCase();
+    const isOwner = !!owner && owner === (user.email ?? "").toLowerCase();
+    const body = await req.json().catch(() => ({}));
+    // {check:true}: tells the app whether to offer Garmin to this account, without calling Garmin.
+    if (body?.check === true) return json({ available: isOwner });
+    if (!owner) return json({ error: "garmin_owner_missing" }, 500);
+    if (!isOwner) return json({ error: "not_owner" }, 403);
 
     // 2. Which days?
-    const body = await req.json().catch(() => ({}));
     const end = okDate(body?.today) ? body.today : new Date().toISOString().slice(0, 10);
     const days = Math.min(28, Math.max(1, Math.round(Number(body?.days) || 7)));
     const start = addDays(end, -(days - 1));
