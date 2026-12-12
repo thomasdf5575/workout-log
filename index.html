@@ -95,7 +95,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 .ex{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:10px}
 .ex-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .ex-head b{font-size:17px}
-.ex.done{opacity:.55;background:var(--sunk)} .ex.done .ex-head b::after{content:" ✓ Complete";font-size:13px;font-weight:600;color:var(--good)}
+.ex.done{background:var(--good-soft);border-color:var(--good);box-shadow:inset 4px 0 0 var(--good)} .ex.done .ex-head b::after{content:" ✓ Complete";font-size:13px;font-weight:600;color:var(--good)}
 .hint{font-size:14px;color:var(--muted);background:var(--sunk);border-radius:8px;padding:8px 10px}
 .hint strong{color:var(--ink)}
 .hint.stall{background:var(--warn-soft)}
@@ -168,7 +168,12 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 <script>
 "use strict";
 /* ---------------- Reference data ---------------- */
-const MUSCLES = ["chest","back","shoulders","biceps","triceps","forearms","quads","hamstrings","glutes","calves","core"];
+const MUSCLES = ["chest","upper back","lower back","front delts","side & rear delts","biceps","triceps","forearms","quads","hamstrings","glutes","adductors","calves","core"];
+// Before Dec 2026 "back" and "shoulders" were single groups. Old data is read through LEGACY_M (or the exercise list, when it knows the exercise).
+const LEGACY_M={back:["upper back"],shoulders:["front delts"]}, LEGACY_GROUP={back:["upper back","lower back"],shoulders:["front delts","side & rear delts"]};
+const fixMs=list=>(list||[]).flatMap(m=>LEGACY_M[m]||[m]);
+const fixGroup=list=>[...new Set((list||[]).flatMap(m=>LEGACY_GROUP[m]||[m]))];
+const isLegacy=list=>(list||[]).some(m=>LEGACY_M[m]);
 const EQUIP = {barbell:"Barbell & rack",trapbar:"Trap bar",dumbbell:"Dumbbells",bench:"Bench",machine:"Machines",cable:"Cable stack",bars:"Pull-up / dip bars",kettlebell:"Kettlebell",bands:"Bands",
   rower:"Rower",bike:"Air bike",ski:"Ski machine",rope:"Jump rope",box:"Plyo box",rings:"Rings",wallball:"Wall ball",sandbag:"Sandbag",sled:"Sled",climb:"Climbing rope",ghd:"GHD",run:"Can run outside"};
 const EQUIP_STRENGTH=["barbell","trapbar","dumbbell","bench","machine","cable","bars","kettlebell","bands"];
@@ -209,129 +214,141 @@ function snapW(prof,info,w,mode="near"){
 const curProf=()=>profileByid(S.draft&&S.draft.where?S.draft.where:S.gen&&S.gen.where);
 // name | main muscles (1-3) | assisting muscles | equipment (all required) | type: c=compound i=isolation b=bodyweight t=timed
 // Optional: | use (s=strength, c=conditioning, b=both) | unit (reps, cal, m, s) | pattern | skill (basic, intermediate, advanced) | easier version
-const LIB_RAW = `Barbell bench press|chest|triceps,shoulders|barbell bench|c
-Incline dumbbell press|chest|shoulders,triceps|dumbbell bench|c
-Dumbbell bench press|chest|triceps,shoulders|dumbbell bench|c
-Machine chest press|chest|triceps,shoulders|machine|c
-Cable fly|chest|shoulders|cable|i
-Push-up|chest|triceps,shoulders,core||b
-Pull-up|back|biceps,forearms,core|bars|b
-Lat pulldown|back|biceps,forearms|cable|c
-Barbell row|back|biceps,shoulders,forearms,core|barbell|c
-One-arm dumbbell row|back|biceps,shoulders,forearms|dumbbell bench|c
-Seated cable row|back|biceps,shoulders,forearms|cable|c
-Chest-supported machine row|back|biceps,shoulders|machine|c
-Inverted row|back|biceps,shoulders,core|bars|b
-Band pull-apart|shoulders|back|bands|i
-Overhead press|shoulders|triceps,chest,core|barbell|c
-Seated dumbbell shoulder press|shoulders|triceps|dumbbell bench|c
-Machine shoulder press|shoulders|triceps|machine|c
-Lateral raise|shoulders||dumbbell|i
-Cable lateral raise|shoulders||cable|i
-Face pull|shoulders|back|cable|i
-Pike push-up|shoulders|triceps,chest||b
+const LIB_RAW = `Barbell bench press|chest|triceps,front delts|barbell bench|c
+Incline dumbbell press|chest|front delts,triceps|dumbbell bench|c
+Dumbbell bench press|chest|triceps,front delts|dumbbell bench|c
+Machine chest press|chest|triceps,front delts|machine|c
+Cable fly|chest|front delts|cable|i
+Push-up|chest|triceps,front delts,core||b
+Pull-up|upper back|biceps,forearms,core|bars|b
+Lat pulldown|upper back|biceps,forearms|cable|c
+Barbell row|upper back|biceps,side & rear delts,forearms,lower back|barbell|c
+One-arm dumbbell row|upper back|biceps,side & rear delts,forearms|dumbbell bench|c
+Seated cable row|upper back|biceps,side & rear delts,forearms|cable|c
+Chest-supported machine row|upper back|biceps,side & rear delts|machine|c
+Inverted row|upper back|biceps,side & rear delts,core|bars|b
+Band pull-apart|side & rear delts|upper back|bands|i
+Overhead press|front delts|triceps,side & rear delts,chest,core|barbell|c
+Seated dumbbell shoulder press|front delts|triceps,side & rear delts|dumbbell bench|c
+Machine shoulder press|front delts|triceps,side & rear delts|machine|c
+Lateral raise|side & rear delts||dumbbell|i
+Cable lateral raise|side & rear delts||cable|i
+Face pull|side & rear delts|upper back|cable|i
+Pike push-up|front delts|triceps,chest||b
 Barbell curl|biceps|forearms|barbell|i
 Dumbbell curl|biceps|forearms|dumbbell|i
 Hammer curl|biceps|forearms|dumbbell|i
 Cable curl|biceps|forearms|cable|i
 Triceps pushdown|triceps||cable|i
 Overhead dumbbell extension|triceps||dumbbell|i
-Dips|triceps,chest|shoulders|bars|b
-Close-grip push-up|triceps|chest,shoulders,core||b
+Dips|triceps,chest|front delts|bars|b
+Close-grip push-up|triceps|chest,front delts,core||b
 Wrist curl|forearms||dumbbell|i
-Farmer's carry|forearms|core,back|dumbbell|t
-Back squat|quads,glutes|hamstrings,core|barbell|c
-Front squat|quads|glutes,core|barbell|c
-Leg press|quads,glutes|hamstrings|machine|c
-Goblet squat|quads|glutes,core|dumbbell|c
-Bulgarian split squat|quads,glutes|hamstrings|dumbbell bench|c
-Walking lunge|quads,glutes|hamstrings,calves|dumbbell|c
+Farmer's carry|forearms|core,upper back|dumbbell|t
+Back squat|quads,glutes|hamstrings,adductors,core|barbell|c
+Front squat|quads|glutes,adductors,core|barbell|c
+Leg press|quads,glutes|hamstrings,adductors|machine|c
+Goblet squat|quads|glutes,adductors,core|dumbbell|c
+Bulgarian split squat|quads,glutes|hamstrings,adductors|dumbbell bench|c
+Walking lunge|quads,glutes|hamstrings,adductors,calves|dumbbell|c
 Leg extension|quads||machine|i
-Bodyweight squat|quads|glutes||b
-Romanian deadlift|hamstrings,glutes|back,forearms|barbell|c
-Dumbbell Romanian deadlift|hamstrings,glutes|back,forearms|dumbbell|c
-Deadlift|hamstrings,glutes,back|quads,forearms,core|barbell|c
+Bodyweight squat|quads|glutes,adductors||b
+Romanian deadlift|hamstrings,glutes|lower back,forearms|barbell|c
+Dumbbell Romanian deadlift|hamstrings,glutes|lower back,forearms|dumbbell|c
+Deadlift|hamstrings,glutes,lower back|quads,upper back,adductors,forearms,core|barbell|c
 Lying leg curl|hamstrings|calves|machine|i
 Nordic curl|hamstrings|||b
 Hip thrust|glutes|hamstrings,quads|barbell bench|c
 Glute bridge|glutes|hamstrings||b
-Kettlebell swing|glutes,hamstrings|back,core|kettlebell|c
+Kettlebell swing|glutes,hamstrings|lower back,core|kettlebell|c
 Cable pull-through|glutes|hamstrings|cable|i
 Standing calf raise|calves||machine|i
 Single-leg calf raise|calves|||b
-Plank|core|shoulders||t
+Plank|core|front delts||t
 Side plank|core|||t
 Hanging leg raise|core|forearms|bars|b
 Cable crunch|core||cable|i
 Dead bug|core|||b
 Pallof press|core||cable|i
-Push press|shoulders,triceps|quads,core|barbell|c|b|reps|push|basic|Overhead press
-Thruster|quads,shoulders|glutes,triceps,core|barbell|c|c|reps|squat|intermediate|Dumbbell thruster
-Dumbbell thruster|quads,shoulders|glutes,triceps,core|dumbbell|c|c|reps|squat|basic|Goblet squat
-Wall ball|quads,shoulders|glutes,core|wallball|c|c|reps|squat|basic|Bodyweight squat
-Power clean|back,glutes,hamstrings|quads,shoulders,forearms|barbell|c|c|reps|hinge|advanced|Dumbbell hang clean
-Dumbbell hang clean|glutes,back|shoulders,forearms|dumbbell|c|c|reps|hinge|intermediate|Kettlebell swing
-Power snatch|shoulders,glutes,hamstrings|back,core|barbell|c|c|reps|hinge|advanced|Dumbbell snatch
-Dumbbell snatch|shoulders,glutes|hamstrings,back,core|dumbbell|c|c|reps|hinge|intermediate|Kettlebell swing
-Burpee|chest,quads|shoulders,core||b|c|reps|push|basic|Push-up
+Push press|front delts,triceps|quads,core|barbell|c|b|reps|push|basic|Overhead press
+Thruster|quads,front delts|glutes,triceps,core|barbell|c|b|reps|squat|intermediate|Dumbbell thruster
+Dumbbell thruster|quads,front delts|glutes,triceps,core|dumbbell|c|b|reps|squat|basic|Goblet squat
+Wall ball|quads,front delts|glutes,core|wallball|c|c|reps|squat|basic|Bodyweight squat
+Power clean|glutes,hamstrings,upper back|quads,lower back,forearms|barbell|c|b|reps|hinge|advanced|Dumbbell hang clean
+Dumbbell hang clean|glutes,upper back|lower back,front delts,forearms|dumbbell|c|b|reps|hinge|intermediate|Kettlebell swing
+Power snatch|glutes,hamstrings,upper back|front delts,side & rear delts,lower back,core|barbell|c|b|reps|hinge|advanced|Dumbbell snatch
+Dumbbell snatch|glutes,front delts|hamstrings,upper back,lower back,core|dumbbell|c|b|reps|hinge|intermediate|Kettlebell swing
+Burpee|chest,quads|front delts,core||b|c|reps|push|basic|Push-up
 Box jump|quads,glutes|calves|box|b|c|reps|squat|intermediate|Box step-up
-Box step-up|quads,glutes|calves|box|b|c|reps|squat|basic|
+Box step-up|quads,glutes|calves|box|b|b|reps|squat|basic|
 Jumping lunge|quads,glutes|calves||b|c|reps|squat|intermediate|Walking lunge
 Single-under|calves||rope|b|c|reps|cardio|basic|
-Double-under|calves|shoulders,core|rope|b|c|reps|cardio|advanced|Single-under
-Toes-to-bar|core|back,forearms|bars|b|c|reps|core|intermediate|Hanging knee raise
-Hanging knee raise|core|forearms|bars|b|c|reps|core|basic|Sit-up
+Double-under|calves|front delts,core|rope|b|c|reps|cardio|advanced|Single-under
+Toes-to-bar|core|upper back,forearms|bars|b|b|reps|core|intermediate|Hanging knee raise
+Hanging knee raise|core|forearms|bars|b|b|reps|core|basic|Sit-up
 Sit-up|core|||b|c|reps|core|basic|
-Mountain climber|core|shoulders,quads||b|c|reps|core|basic|
-GHD sit-up|core|quads|ghd|b|c|reps|core|intermediate|Sit-up
-Back extension|back,glutes|hamstrings|ghd|i|b|reps|hinge|basic|
-Ring row|back|biceps,core|rings|b|c|reps|pull|basic|
-Ring dip|triceps,chest|shoulders|rings|b|c|reps|push|advanced|Dips
-Muscle-up|back,triceps|chest,core|rings|b|c|reps|pull|advanced|Pull-up
-Handstand push-up|shoulders,triceps|core||b|c|reps|push|advanced|Pike push-up
-Rope climb|back,biceps|forearms,core|climb|b|c|reps|pull|advanced|Pull-up
-Row|back,quads|hamstrings,biceps|rower|c|c|cal|cardio|basic|
+Mountain climber|core|front delts,quads||b|c|reps|core|basic|
+GHD sit-up|core|quads|ghd|b|b|reps|core|intermediate|Sit-up
+Back extension|lower back,glutes|hamstrings|ghd|i|b|reps|hinge|basic|
+Ring row|upper back|biceps,side & rear delts,core|rings|b|b|reps|pull|basic|
+Ring dip|triceps,chest|front delts|rings|b|b|reps|push|advanced|Dips
+Muscle-up|upper back,triceps|chest,biceps,core|rings|b|b|reps|pull|advanced|Pull-up
+Handstand push-up|front delts,triceps|side & rear delts,core||b|b|reps|push|advanced|Pike push-up
+Rope climb|upper back,biceps|forearms,core|climb|b|b|reps|pull|advanced|Pull-up
+Row|upper back,quads|hamstrings,biceps,lower back|rower|c|c|cal|cardio|basic|
 Bike|quads|hamstrings,glutes|bike|c|c|cal|cardio|basic|
-Ski|back,triceps|core|ski|c|c|cal|cardio|basic|
+Ski|upper back,triceps|core|ski|c|c|cal|cardio|basic|
 Run|quads,calves|hamstrings|run|c|c|m|cardio|basic|
-Sandbag carry|core,forearms|back,quads|sandbag|t|b|m|core|basic|Farmer's carry
+Sandbag carry|core,forearms|upper back,lower back,quads|sandbag|t|b|m|core|basic|Farmer's carry
 Sled push|quads,glutes|calves|sled|c|b|m|squat|basic|
-Zercher squat|quads,glutes|core,back,biceps|barbell|c|b|reps|squat|intermediate|Goblet squat
-Overhead squat|quads,glutes,shoulders|core,back|barbell|c|b|reps|squat|advanced|Front squat
-Hack squat|quads,glutes||machine|c|s|reps|squat|basic|
-Kettlebell goblet squat|quads,glutes|core|kettlebell|c|b|reps|squat|basic|Bodyweight squat
-Dumbbell step-up|quads,glutes|hamstrings|dumbbell box|c|b|reps|squat|basic|Box step-up
-Dumbbell reverse lunge|quads,glutes|hamstrings|dumbbell|c|b|reps|squat|basic|Walking lunge
-Pistol squat|quads,glutes|core||b|b|reps|squat|advanced|Bulgarian split squat
-Sandbag squat|quads,glutes|core,back|sandbag|c|b|reps|squat|basic|Goblet squat
-Sumo deadlift|glutes,hamstrings,quads|back,forearms|barbell|c|s|reps|hinge|intermediate|Deadlift
-Good morning|hamstrings,glutes|back|barbell|c|s|reps|hinge|intermediate|Romanian deadlift
+Backward sled drag|quads|calves,glutes|sled|c|b|m|squat|basic|Sled push
+Sandbag deadlift|hamstrings,glutes|lower back,upper back,forearms,core|sandbag|c|b|reps|hinge|basic|Kettlebell deadlift
+Sandbag bent-over row|upper back|biceps,side & rear delts,forearms,lower back,core|sandbag|c|b|reps|pull|basic|Kettlebell row
+Sandbag reverse lunge|quads,glutes|hamstrings,adductors,core|sandbag|c|b|reps|squat|basic|Dumbbell reverse lunge
+Sandbag floor press|chest,triceps|front delts|sandbag|c|b|reps|push|basic|Push-up
+Sandbag clean and press|front delts,glutes|triceps,upper back,lower back,quads,core|sandbag|c|b|reps|push|intermediate|Kettlebell press
+Zercher squat|quads,glutes|core,upper back,lower back,biceps,adductors|barbell|c|b|reps|squat|intermediate|Goblet squat
+Overhead squat|quads,glutes,front delts|core,upper back,side & rear delts,adductors|barbell|c|b|reps|squat|advanced|Front squat
+Hack squat|quads,glutes|adductors|machine|c|s|reps|squat|basic|
+Kettlebell goblet squat|quads,glutes|adductors,core|kettlebell|c|b|reps|squat|basic|Bodyweight squat
+Dumbbell step-up|quads,glutes|hamstrings,adductors|dumbbell box|c|b|reps|squat|basic|Box step-up
+Dumbbell reverse lunge|quads,glutes|hamstrings,adductors|dumbbell|c|b|reps|squat|basic|Walking lunge
+Pistol squat|quads,glutes|adductors,core||b|b|reps|squat|advanced|Bulgarian split squat
+Sandbag squat|quads,glutes|core,upper back,adductors|sandbag|c|b|reps|squat|basic|Goblet squat
+Sumo deadlift|glutes,hamstrings,adductors|quads,lower back,upper back,forearms|barbell|c|s|reps|hinge|intermediate|Deadlift
+Good morning|hamstrings,glutes|lower back|barbell|c|s|reps|hinge|intermediate|Romanian deadlift
 Single-leg Romanian deadlift|hamstrings,glutes|core|dumbbell|c|b|reps|hinge|intermediate|Dumbbell Romanian deadlift
-Kettlebell deadlift|hamstrings,glutes|back,forearms|kettlebell|c|b|reps|hinge|basic|
-Sandbag to shoulder|glutes,hamstrings,back|quads,core,forearms|sandbag|c|b|reps|hinge|intermediate|Kettlebell deadlift
-Kettlebell snatch|shoulders,glutes,hamstrings|back,core|kettlebell|c|c|reps|hinge|intermediate|Kettlebell swing
-Devil press|chest,shoulders,glutes|hamstrings,triceps,core|dumbbell|c|c|reps|hinge|intermediate|Burpee
-Incline barbell bench press|chest,shoulders|triceps|barbell bench|c|s|reps|push|basic|Incline dumbbell press
-Close-grip bench press|triceps,chest|shoulders|barbell bench|c|s|reps|push|basic|Close-grip push-up
-Landmine press|shoulders,chest|triceps,core|barbell|c|b|reps|push|basic|Seated dumbbell shoulder press
-Kettlebell press|shoulders|triceps,core|kettlebell|c|b|reps|push|basic|Pike push-up
-Chin-up|back,biceps|forearms|bars|b|b|reps|pull|intermediate|Inverted row
-Landmine row|back|biceps,core|barbell|c|s|reps|pull|basic|One-arm dumbbell row
-Kettlebell row|back|biceps,forearms|kettlebell|c|b|reps|pull|basic|
-Renegade row|back,core|chest,triceps|dumbbell|c|b|reps|pull|intermediate|One-arm dumbbell row
-Suitcase carry|core,forearms|shoulders|dumbbell|t|b|m|core|basic|Farmer's carry
-Overhead carry|shoulders,core|triceps|kettlebell|t|b|m|core|intermediate|Suitcase carry
-Turkish get-up|shoulders,core,glutes|triceps,quads|kettlebell|c|b|reps|core|intermediate|Dead bug
-Med ball slam|core,shoulders,back|glutes|wallball|c|c|reps|hinge|basic|
-Bear crawl|core,shoulders|quads||b|c|m|core|basic|Plank
+Kettlebell deadlift|hamstrings,glutes|lower back,forearms|kettlebell|c|b|reps|hinge|basic|
+Sandbag to shoulder|glutes,hamstrings,lower back|quads,upper back,core,forearms|sandbag|c|b|reps|hinge|intermediate|Kettlebell deadlift
+Kettlebell snatch|glutes,hamstrings,front delts|upper back,side & rear delts,lower back,core|kettlebell|c|b|reps|hinge|intermediate|Kettlebell swing
+Devil press|chest,front delts,glutes|hamstrings,triceps,core,lower back|dumbbell|c|c|reps|hinge|intermediate|Burpee
+Incline barbell bench press|chest,front delts|triceps|barbell bench|c|s|reps|push|basic|Incline dumbbell press
+Close-grip bench press|triceps,chest|front delts|barbell bench|c|s|reps|push|basic|Close-grip push-up
+Landmine press|front delts,chest|triceps,core|barbell|c|b|reps|push|basic|Seated dumbbell shoulder press
+Kettlebell press|front delts|triceps,side & rear delts,core|kettlebell|c|b|reps|push|basic|Pike push-up
+Chin-up|upper back,biceps|forearms|bars|b|b|reps|pull|intermediate|Inverted row
+Landmine row|upper back|biceps,side & rear delts,lower back,core|barbell|c|s|reps|pull|basic|One-arm dumbbell row
+Kettlebell row|upper back|biceps,side & rear delts,forearms|kettlebell|c|b|reps|pull|basic|
+Renegade row|upper back,core|chest,triceps,biceps|dumbbell|c|b|reps|pull|intermediate|One-arm dumbbell row
+Suitcase carry|core,forearms|upper back|dumbbell|t|b|m|core|basic|Farmer's carry
+Overhead carry|front delts,core|triceps,side & rear delts,upper back|kettlebell|t|b|m|core|intermediate|Suitcase carry
+Turkish get-up|front delts,core,glutes|triceps,quads,side & rear delts|kettlebell|c|b|reps|core|intermediate|Dead bug
+Med ball slam|core,upper back,front delts|glutes|wallball|c|c|reps|hinge|basic|
+Bear crawl|core,front delts|quads||b|c|m|core|basic|Plank
 Broad jump|quads,glutes|calves,hamstrings||b|c|reps|squat|intermediate|Bodyweight squat
-Trap bar deadlift|quads,glutes,hamstrings|back,forearms,core|trapbar|c|b|reps|hinge|basic|
-Trap bar carry|forearms,core|back,quads,shoulders|trapbar|t|b|m|core|basic|Farmer's carry
-Trap bar jump|quads,glutes|calves,hamstrings|trapbar|c|c|reps|squat|intermediate|Broad jump`;
+Trap bar deadlift|quads,glutes,hamstrings|lower back,upper back,forearms,core,adductors|trapbar|c|b|reps|hinge|basic|
+Trap bar carry|forearms,core|upper back,quads|trapbar|t|b|m|core|basic|Farmer's carry
+Trap bar jump|quads,glutes|calves,hamstrings|trapbar|c|c|reps|squat|intermediate|Broad jump
+Copenhagen plank|adductors|core||t|s|s|core|intermediate|Side plank
+Adductor machine|adductors||machine|i
+Cable hip adduction|adductors||cable|i
+Cossack squat|adductors,quads|glutes,hamstrings||b|b|reps|squat|intermediate|Bodyweight squat
+Rear delt fly|side & rear delts|upper back|dumbbell|i
+Reverse pec deck|side & rear delts|upper back|machine|i`;
 const USES={s:"Strength",c:"Conditioning",b:"Both"}, UNITS={reps:"Reps",cal:"Calories",m:"Metres",s:"Seconds"};
 const PATTERNS=["push","pull","squat","hinge","core","cardio"], SKILLS=["basic","intermediate","advanced"];
 // Default movement pattern from the first main muscle, for entries that don't set one.
-function patternOf(muscles){const m=muscles[0];return ["chest","shoulders","triceps"].includes(m)?"push":["back","biceps","forearms"].includes(m)?"pull":["quads","calves"].includes(m)?"squat":["hamstrings","glutes"].includes(m)?"hinge":"core";}
+function patternOf(muscles){const m=muscles[0];return ["chest","front delts","side & rear delts","triceps"].includes(m)?"push":["upper back","biceps","forearms"].includes(m)?"pull":["quads","calves","adductors"].includes(m)?"squat":["hamstrings","glutes","lower back"].includes(m)?"hinge":"core";}
 // Fill conditioning fields: isolation lifts are strength-only, other existing lifts can be used in both.
 function withDefaults(x){x.use=USES[x.use]?x.use:(x.type==="i"?"s":"b");x.unit=UNITS[x.unit]?x.unit:(x.type==="t"?"s":"reps");x.pattern=PATTERNS.includes(x.pattern)?x.pattern:patternOf(x.muscles);x.skill=SKILLS.includes(x.skill)?x.skill:"basic";x.easier=String(x.easier||"").slice(0,60);return x;}
 const DEFAULT_LIB = LIB_RAW.split("\n").map(l=>{const [name,main,sec,eq,type,use,unit,pattern,skill,easier]=l.split("|");const muscles=main.split(",");return withDefaults({name,muscle:muscles[0],muscles,sec:sec?sec.split(","):[],eq:eq?eq.split(" "):[],type,use,unit,pattern,skill,easier});});
@@ -341,8 +358,8 @@ const TYPES = {c:"Compound",i:"Isolation",b:"Bodyweight",t:"Timed hold"};
 let LIB = DEFAULT_LIB;
 function cleanLibEntry(x){
   if(!x||!String(x.name||"").trim()) return null;
-  const muscles=[...new Set((x.muscles||[]).filter(m=>MUSCLES.includes(m)))].slice(0,3); if(!muscles.length) return null;
-  return withDefaults({name:String(x.name).trim().slice(0,60),muscle:muscles[0],muscles,sec:[...new Set((x.sec||[]).filter(m=>MUSCLES.includes(m)&&!muscles.includes(m)))],eq:(x.eq||[]).filter(k=>EQUIP[k]),type:TYPES[x.type]?x.type:"c",use:x.use,unit:x.unit,pattern:x.pattern,skill:x.skill,easier:x.easier,custom:true});
+  const muscles=[...new Set(fixMs(x.muscles).filter(m=>MUSCLES.includes(m)))].slice(0,3); if(!muscles.length) return null;
+  return withDefaults({name:String(x.name).trim().slice(0,60),muscle:muscles[0],muscles,sec:[...new Set(fixMs(x.sec).filter(m=>MUSCLES.includes(m)&&!muscles.includes(m)))],eq:(x.eq||[]).filter(k=>EQUIP[k]),type:TYPES[x.type]?x.type:"c",use:x.use,unit:x.unit,pattern:x.pattern,skill:x.skill,easier:x.easier,custom:true});
 }
 function rebuildLib(){
   const c=(S.settings&&S.settings.exLib)||{}; const hidden=new Set((c.hidden||[]).map(norm));
@@ -381,11 +398,14 @@ const expOf=st=>EXPERIENCE[st&&st.experience]?st.experience:"intermediate";
    normal = full range, maintain = about a third (maintenance needs roughly 1/3 of the volume).
    Recovery cost: big lower-body muscles take the most damage from heavy, lengthened work. */
 const EMPHASIS={emph:"Emphasize",normal:"Normal",maint:"Maintain"};
-const HEAVY_RECOVERY=["quads","hamstrings","glutes"];
-const SMALL_MUSCLES=["biceps","triceps","shoulders","calves","forearms","core"];
+const HEAVY_RECOVERY=["quads","hamstrings","glutes","lower back"];
+const SMALL_MUSCLES=["biceps","triceps","front delts","side & rear delts","calves","forearms","core"];
 const emphOf=(st,m)=>{const e=(st.emphasis||{})[m];return EMPHASIS[e]?e:"normal";};
+// Lower back and adductors get most of their work from compound lifts, so their own targets are smaller.
+const TARGET_SCALE={"lower back":0.4,"adductors":0.6};
 function muscleTarget(st,m){
-  const [lo,hi]=weeklyTarget(st), e=emphOf(st,m);
+  const [lo0,hi0]=weeklyTarget(st), e=emphOf(st,m), f=TARGET_SCALE[m]||1;
+  const lo=f===1?lo0:Math.max(2,Math.round(lo0*f)), hi=f===1?hi0:Math.max(lo+1,Math.round(hi0*f));
   return e==="emph"?[Math.round((lo+hi)/2),hi]:e==="maint"?[Math.max(2,Math.round(lo/3)),Math.max(3,Math.round(hi/3))]:[lo,hi];
 }
 function weeklyTarget(st){
@@ -421,14 +441,16 @@ function libFor(name){
   return null;
 }
 // Up to 3 valid, distinct main muscles.
-const cleanMains=list=>[...new Set((list||[]).filter(m=>MUSCLES.includes(m)))].slice(0,3);
+const cleanMains=list=>[...new Set(fixMs(list).filter(m=>MUSCLES.includes(m)))].slice(0,3);
 // Main muscles (1-3) + assisting muscles for a logged/planned exercise.
 // Entries saved before multi-muscle support only have `muscle`: they pick up the library's main muscles.
 function musclesOf(e){
   const info=LIB.find(x=>norm(x.name)===norm(e.name));
+  // Saved with the old "back"/"shoulders" groups: take the exercise list's tags when it knows the exercise.
+  if(info&&(isLegacy(e.muscles)||isLegacy(e.secondary)||(!Array.isArray(e.muscles)&&isLegacy([e.muscle])))) return {primary:info.muscles.slice(0,3),secondary:info.sec.filter(m=>!info.muscles.includes(m))};
   let primary=Array.isArray(e.muscles)&&e.muscles.length?cleanMains(e.muscles):cleanMains([e.muscle,...(info?info.muscles:[])]);
   if(!primary.length) primary=info?info.muscles.slice(0,3):[];
-  const sec=Array.isArray(e.secondary)?e.secondary:(info?info.sec:[]);
+  const sec=fixMs(Array.isArray(e.secondary)?e.secondary:(info?info.sec:[]));
   return {primary,secondary:[...new Set(sec)].filter(m=>MUSCLES.includes(m)&&!primary.includes(m))};
 }
 const rirText=r=>r>=4?"easy: 4+ reps left":r===0?"to failure":`leave ${r} rep${r===1?"":"s"} in reserve`;
@@ -467,7 +489,7 @@ function defaultSettings(){return {
   baselines:["Back squat","Barbell bench press","Deadlift","Overhead press","Barbell row","Pull-up"].map(name=>({name,w:"",r:""})),
   exLib:{custom:[],hidden:[]},
   personal:{name:"",birthYear:"",height:"",weights:[]},
-  emphasis:{quads:"emph",hamstrings:"emph",glutes:"emph",calves:"emph",back:"emph"},
+  emphasis:{quads:"emph",hamstrings:"emph",glutes:"emph",calves:"emph","upper back":"emph"},
   garmin:{enabled:false,keyExpires:""},
   lastGen:{mix:100,where:"gym",dur:60,energy:"normal",focus:"full",muscles:[]}
 };}
@@ -485,7 +507,9 @@ const sortedSessions=()=>[...S.sessions].sort((a,b)=>(b.date||"").localeCompare(
    offline, changes wait in a queue and are sent when the connection returns. */
 const ls={get(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}},del(k){try{localStorage.removeItem(k);}catch(e){}}};
 const clone=x=>x==null?x:JSON.parse(JSON.stringify(x));
-function mergeSettings(x){const d=defaultSettings();if(!x)return d;x=clone(x);const lg={...d.lastGen,...(x.lastGen||{})};if(!FOCUS[lg.focus])lg.focus="full";const ow=(x.lastGen||{}).what;if((x.lastGen||{}).mix===undefined&&ow)lg.mix=ow==="conditioning"?0:ow==="hybrid"?50:100;if(![0,25,50,75,100].includes(lg.mix))lg.mix=100;delete lg.what;return {...d,...x,lastGen:lg,baselines:Array.isArray(x.baselines)?x.baselines:d.baselines,profiles:x.profiles&&x.profiles.length?x.profiles:d.profiles};}
+function mergeSettings(x){const d=defaultSettings();if(!x)return d;x=clone(x);const lg={...d.lastGen,...(x.lastGen||{})};if(!FOCUS[lg.focus])lg.focus="full";const ow=(x.lastGen||{}).what;if((x.lastGen||{}).mix===undefined&&ow)lg.mix=ow==="conditioning"?0:ow==="hybrid"?50:100;if(![0,25,50,75,100].includes(lg.mix))lg.mix=100;delete lg.what;if(Array.isArray(lg.muscles))lg.muscles=fixGroup(lg.muscles).filter(m=>MUSCLES.includes(m));
+  if(x.emphasis){const em={};for(const [m,v] of Object.entries(x.emphasis))(LEGACY_GROUP[m]||[m]).forEach(n=>{if(MUSCLES.includes(n)&&em[n]===undefined)em[n]=v;});if(x.emphasis.back&&em["lower back"]==="emph")em["lower back"]="normal";x.emphasis=em;}
+  return {...d,...x,lastGen:lg,baselines:Array.isArray(x.baselines)?x.baselines:d.baselines,profiles:x.profiles&&x.profiles.length?x.profiles:d.profiles};}
 const CFG=window.WORKOUT_CONFIG||{};
 let sb=null, user=null;
 const k=name=>`wl.${name}.${user?user.id:"anon"}`;
@@ -811,9 +835,11 @@ const garminOn=()=>!!(S.settings.garmin&&S.settings.garmin.enabled);
 // Garmin is offered only to the account that owns the key (GARMIN_OWNER_EMAIL); the answer is cached per account.
 const garminAvail=()=>garminOn()||(user&&ls.get(k("garminAvail")))===true;
 let garminCheckBusy=false;
+let garminChecked=false;
 async function garminCheck(){
-  if(garminOn()||!sb||!user||!navigator.onLine||garminCheckBusy||ls.get(k("garminAvail"))!=null) return;
-  garminCheckBusy=true;
+  // Ask at most once per app start: a failed check (not deployed, server error) must not re-run on every Setup redraw.
+  if(garminOn()||!sb||!user||!navigator.onLine||garminCheckBusy||garminChecked||ls.get(k("garminAvail"))!=null) return;
+  garminCheckBusy=true;garminChecked=true;
   try{const {data,error}=await sb.functions.invoke("garmin-sync",{body:{check:true}});if(!error&&data) ls.set(k("garminAvail"),data.available===true);else if(error&&error.context&&error.context.status===403) ls.set(k("garminAvail"),false);}
   catch(e){}finally{garminCheckBusy=false;if(S.tab==="setup")softRender();}
 }
@@ -904,7 +930,7 @@ function readinessPrompt(){
 const LEGS=["quads","hamstrings","glutes","calves"];
 const ACT_KINDS=[[/hik/,"hike"],[/run/,"run"],[/cycl|bik|ride|spin/,"ride"],[/swim/,"swim"],[/row/,"row"],[/tennis|badminton|squash|padel|pickleball|racket/,"racket"],[/walk/,"walk"]];
 // A1: muscles each activity loads. The watch's Strength, Cardio and HIIT are logged in the app instead.
-const ACT_MUSCLES={run:LEGS,hike:LEGS,walk:["quads","glutes","calves"],ride:["quads","glutes"],swim:["back","shoulders"],row:["back","quads","hamstrings"],racket:["quads","calves"]};
+const ACT_MUSCLES={run:LEGS,hike:LEGS,walk:["quads","glutes","calves"],ride:["quads","glutes"],swim:["upper back","front delts","side & rear delts"],row:["upper back","quads","hamstrings"],racket:["quads","calves","adductors"]};
 const ACT_WORD={run:["run","runs"],hike:["hike","hikes"],walk:["walk","walks"],ride:["ride","rides"],swim:["swim","swims"],row:["row","rows"],racket:["racket session","racket sessions"]};
 function actKind(a){const t=String(a.type||"").toLowerCase();if(/strength|cardio|hiit|yoga|pilates|breath|meditat|mobility|stretch|indoor_climb/.test(t))return null;for(const [re,k] of ACT_KINDS)if(re.test(t))return k;return null;}
 const actDate=a=>String(a.startLocal||a.start||"").slice(0,10);
@@ -1093,7 +1119,7 @@ function buildPrompt(){
   const stalled=[...names].filter(n=>{const h=hintFor(n);return h&&h.stalled;});
   const weights=Object.keys(WEIGHTED).filter(k=>prof.eq.includes(k)).map(k=>{const t=availText(prof,k);return t?`${EQUIP[k]}: ${t}`:"";}).filter(Boolean);
   const exJson=`{"name":"Back squat","muscles":["quads","glutes"],"secondary":["hamstrings","core"],"sets":3,"reps":"6-8","weight":80,"rir":2,"restSec":180,"note":"max 15 words: cue or reason"}`;
-  const wodJson=`{"format":"amrap","minutes":12,"rounds":null,"workSec":null,"restSec":null,"movements":[{"name":"Wall ball","reps":"15","unit":"reps","weight":9,"muscles":["quads","shoulders"],"secondary":["glutes","core"],"scaled":{"name":"Wall ball","reps":"12","weight":6}},{"name":"Row","reps":"12","unit":"cal","weight":null,"muscles":["back","quads"],"secondary":["hamstrings"],"scaled":{"name":"Row","reps":"10","weight":null}}],"purpose":"one line: intended stimulus and pacing, e.g. steady pace, wall balls unbroken"}`;
+  const wodJson=`{"format":"amrap","minutes":12,"rounds":null,"workSec":null,"restSec":null,"movements":[{"name":"Wall ball","reps":"15","unit":"reps","weight":9,"muscles":["quads","front delts"],"secondary":["glutes","core"],"scaled":{"name":"Wall ball","reps":"12","weight":6}},{"name":"Row","reps":"12","unit":"cal","weight":null,"muscles":["back","quads"],"secondary":["hamstrings"],"scaled":{"name":"Row","reps":"10","weight":null}}],"purpose":"one line: intended stimulus and pacing, e.g. steady pace, wall balls unbroken"}`;
   const head= what==="strength"
     ? `You are an evidence-based strength coach writing ONE gym session for a single trainee. Reply with ONLY a JSON object, no prose, shaped exactly like:
 {"kind":"strength","title":"short name","summary":"1-2 sentences: why this session today","deload":false,"estMinutes":55,"warmup":"one line","exercises":[${exJson}],"cooldown":"one line"}`
@@ -1131,7 +1157,7 @@ TRAINEE
 
 ${what==="conditioning"?`WEEKLY CONTEXT
 - Volume: the weekly gap per muscle is the target minus the sets in the last 7 days; avoid hard training of a muscle trained heavily in the last 48h.
-`:`- Equipment: use only exercises possible with the equipment above. Prefer these names exactly (main muscles, * = compound): ${avail}. Other standard exercises are fine only if they need just the listed equipment.
+`:`- Equipment: use only exercises possible with the equipment above. Prefer these names exactly (main muscles, * = compound): ${avail}. Other standard exercises are fine only if they need just the listed equipment. ALL equipment at this location is available for the strength part, including items listed for conditioning: a sandbag, sled, rings, plyo box, GHD or climbing rope can give loaded or hard strength work (e.g. sandbag deadlifts, rows and lunges; ring rows and dips; sled pushes), especially where gym equipment is limited.
 - Volume: for each muscle, the weekly gap is the target minus the sets in the last 7 days. Spread that gap over the remaining sessions of the week (about ${perWeek} per week), so each muscle is trained roughly twice a week. Per session: at most ~6 hard sets for ${HEAVY_RECOVERY.join(", ")} (heavy and lengthened lower-body work causes the most damage; leave 48h before training them hard again) and at most ~8 for any other muscle; beyond that, extra sets in the same session add little. Small muscles (${SMALL_MUSCLES.join(", ")}) recover in about 24-48h and may be trained on consecutive days. Do not push muscles far above the top of the target.
 - Effort: count only working sets; warm-up sets don't count. Give every exercise a target "rir" matching the priority. Avoid sets to failure on heavy free-weight compounds (squat, deadlift, barbell rows, overhead and bench press); failure is optional on the last set of isolation or machine work.
 - Progressive overload: for exercises with history, use the "next" target given (double progression). Never jump more than one increment. Logged effort is shown as @RIR (reps in reserve, 3+ = 3 or more): if sets were logged at 3+ RIR, the weight was too light; if at 0 RIR and below the rep range, hold or reduce the weight.
@@ -1434,7 +1460,7 @@ function viewDone(x){
     <div class="tiles">${x.durationMin?tile(x.durationMin,"minutes"):""}${st.sets?tile(st.sets,"sets"):""}${st.vol?tile(st.vol,"kg moved"):""}${x.wod&&scoreText(x)?`<div class="tile"><b>${esc(scoreText(x))}</b><span>${esc(wodTitle(x.wod))}</span></div>`:""}${st.prs.length?tile(st.prs.length,st.prs.length===1?"record":"records"):""}</div>
     ${st.prs.length?`<div class="prs">${st.prs.map(p=>`<div class="row between small"><span><span class="pr">PR</span> ${esc(p.name)}</span><b>${esc(p.txt)}</b></div>`).join("")}</div>`:""}</section>`;
   if(gain.length) h+=`<section class="card"><h2>Your week</h2><p class="muted small" style="margin:0">Working sets per muscle over the last 7 days, with what this session added.</p>
-    <div class="bars done-bars">${gain.map(g=>{const hit=g.b<g.t[0]&&g.a>=g.t[0];return `<span>${cap(g.m)}</span><div class="t" title="${g.a} of ${g.t[0]}–${g.t[1]} sets"><div class="f base" style="width:${100*g.b/max}%"></div><div class="f add" data-w="${100*(g.a-g.b)/max}" style="width:0"></div><i class="tgt" style="left:${100*g.t[0]/max}%"></i></div><span class="n"><span class="plus">+${Math.round((g.a-g.b)*2)/2}</span> ${Math.round(g.a*2)/2}/${g.t[0]}${hit?` <span class="hit">✓</span>`:""}</span>`;}).join("")}</div>
+    <div class="bars done-bars">${gain.map(g=>{const hit=g.b<g.t[0]&&g.a>=g.t[0];return `<span>${cap(g.m)}</span><div class="t" title="${g.a} of ${g.t[0]}–${g.t[1]} sets"><div class="f base" style="width:${100*g.b/max}%"></div><div class="f add" data-w="${100*(g.a-g.b)/max}" style="width:${D.animated?100*(g.a-g.b)/max:0}%"></div><i class="tgt" style="left:${100*g.t[0]/max}%"></i></div><span class="n"><span class="plus">+${Math.round((g.a-g.b)*2)/2}</span> ${Math.round(g.a*2)/2}/${g.t[0]}${hit?` <span class="hit">✓</span>`:""}</span>`;}).join("")}</div>
     <p class="muted small" style="margin:0">The line marks the bottom of each muscle's weekly target; ✓ = reached today.</p></section>`;
   h+=`<button class="btn primary block" data-a="done-close">Done</button>`;
   return h;
