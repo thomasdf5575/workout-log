@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1F4FE0">
+<meta name="theme-color" content="#1C1F24">
 <title>Coach Kuat</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -15,35 +15,39 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* Layout: one-screen phone app — sticky header, scrolling main, fixed bottom tab bar. Cool steel neutrals, cobalt accent, condensed signage face. */
+/* Layout: one-screen phone app — charcoal brand header, scrolling main, fixed bottom tab bar. Warm greys, sambal-orange accent, condensed signage face. */
 :root{
-  --bg:#ECEFF2; --surface:#FFFFFF; --sunk:#F5F7F9; --ink:#121820; --muted:#5A6573; --line:#D3D9E0;
-  --accent:#1F4FE0; --accent-ink:#FFFFFF; --accent-soft:#E1E8FC;
-  --good:#1D8049; --good-soft:#DDF1E5; --warn:#A35F00; --warn-soft:#FBEBD2; --bad:#BE3027;
+  --bg:#EEEDEB; --surface:#FFFFFF; --sunk:#F6F5F3; --ink:#1A1C20; --muted:#5E6068; --line:#DAD8D4;
+  --accent:#C8411B; --accent-ink:#FFFFFF; --accent-soft:#FBE7DF;
+  --brand-bg:#1C1F24; --brand-ink:#FFFFFF; --brand-hot:#F2643A;
+  --good:#1D8049; --good-soft:#DDF1E5; --warn:#8A6100; --warn-soft:#F8EDCF; --bad:#B3261E;
   --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
   --body:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --r:12px; color-scheme:light;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
-    --bg:#0D1116; --surface:#161C23; --sunk:#11161C; --ink:#E7EBEF; --muted:#93A0AE; --line:#27303A;
-    --accent:#7392FF; --accent-ink:#0A1024; --accent-soft:#1B2543;
-    --good:#4CC17D; --good-soft:#15301F; --warn:#E3A24A; --warn-soft:#33260F; --bad:#F06A60; color-scheme:dark;
+    --bg:#111214; --surface:#1B1D21; --sunk:#151619; --ink:#ECEBE8; --muted:#9C9EA5; --line:#2C2F35;
+    --accent:#FF6A3D; --accent-ink:#1A0A04; --accent-soft:#3A1C12;
+    --brand-bg:#1C1F24; --brand-ink:#FFFFFF; --brand-hot:#FF6A3D;
+    --good:#4CC17D; --good-soft:#15301F; --warn:#E3B341; --warn-soft:#33290F; --bad:#F06A60; color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
-  --bg:#0D1116; --surface:#161C23; --sunk:#11161C; --ink:#E7EBEF; --muted:#93A0AE; --line:#27303A;
-  --accent:#7392FF; --accent-ink:#0A1024; --accent-soft:#1B2543;
-  --good:#4CC17D; --good-soft:#15301F; --warn:#E3A24A; --warn-soft:#33260F; --bad:#F06A60; color-scheme:dark;
+  --bg:#111214; --surface:#1B1D21; --sunk:#151619; --ink:#ECEBE8; --muted:#9C9EA5; --line:#2C2F35;
+  --accent:#FF6A3D; --accent-ink:#1A0A04; --accent-soft:#3A1C12;
+  --brand-bg:#1C1F24; --brand-ink:#FFFFFF; --brand-hot:#FF6A3D;
+  --good:#4CC17D; --good-soft:#15301F; --warn:#E3B341; --warn-soft:#33290F; --bad:#F06A60; color-scheme:dark;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.45;-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
 .app{height:100%;display:flex;flex-direction:column;max-width:640px;margin:0 auto}
-header{padding:calc(env(safe-area-inset-top) + 12px) 16px 10px;display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+header{padding:calc(env(safe-area-inset-top) + 12px) 16px 10px;display:flex;align-items:baseline;justify-content:space-between;gap:12px;background:var(--brand-bg);color:var(--brand-ink)}
+header h1 span{color:var(--brand-hot)}
 header h1{font-family:var(--display);font-weight:700;font-size:26px;letter-spacing:.02em;margin:0;text-transform:uppercase}
-header .status{font-size:13px;color:var(--muted);text-align:right}
+header .status{font-size:13px;color:#B9BBC1;text-align:right}
 main{flex:1;overflow-y:auto;padding:4px 16px calc(96px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav .in{display:grid;grid-template-columns:repeat(4,1fr);width:100%;max-width:640px}
@@ -159,7 +163,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 </head>
 <body>
 <div class="app">
-  <header><h1>Coach Kuat</h1><div class="status" id="status">Loading…</div></header>
+  <header><h1>Coach <span>Kuat</span></h1><div class="status" id="status">Loading…</div></header>
   <main id="main" tabindex="-1"></main>
 </div>
 <div id="toast" class="toast" hidden></div>
@@ -1475,7 +1479,7 @@ function animateDone(x){
 function confetti(n){
   const c=document.createElement("canvas");c.className="confetti";c.setAttribute("aria-hidden","true");document.body.appendChild(c);
   const W=c.width=innerWidth*devicePixelRatio, H=c.height=innerHeight*devicePixelRatio, g=c.getContext("2d"), cs=getComputedStyle(document.documentElement);
-  const cols=["--accent","--good","--warn","--bad"].map(v=>cs.getPropertyValue(v).trim()||"#1F4FE0").concat(["#FFC83D"]);
+  const cols=["--accent","--good","--warn","--bad"].map(v=>cs.getPropertyValue(v).trim()||"#C8411B").concat(["#FFC83D"]);
   const ps=Array.from({length:n},()=>({x:W/2+(Math.random()-.5)*W*.3,y:H*.35,vx:(Math.random()-.5)*W*.018,vy:-Math.random()*H*.022-H*.006,s:(4+Math.random()*6)*devicePixelRatio,r:Math.random()*6,vr:(Math.random()-.5)*.3,c:cols[Math.floor(Math.random()*cols.length)]}));
   const t0=performance.now();
   const frame=t=>{const el=t-t0;g.clearRect(0,0,W,H);for(const p of ps){p.vy+=H*.0006;p.vx*=.99;p.x+=p.vx;p.y+=p.vy;p.r+=p.vr;g.save();g.translate(p.x,p.y);g.rotate(p.r);g.globalAlpha=Math.max(0,1-el/2600);g.fillStyle=p.c;g.fillRect(-p.s/2,-p.s/3,p.s,p.s*.66);g.restore();}
