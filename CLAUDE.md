@@ -1,4 +1,6 @@
-# Workout Log
+# Coach Kuat
+
+The app was called "Workout Log" until Dec 2026; the repo name stayed `workout-log`.
 
 Personal workout-logging PWA for the repo owner and a few invited friends/family, each with a fully private log. No build step, no package manager, no tests.
 
