@@ -450,8 +450,9 @@ const cleanMains=list=>[...new Set(fixMs(list).filter(m=>MUSCLES.includes(m)))].
 // Entries saved before multi-muscle support only have `muscle`: they pick up the library's main muscles.
 function musclesOf(e){
   const info=LIB.find(x=>norm(x.name)===norm(e.name));
-  // Saved with the old "back"/"shoulders" groups: take the exercise list's tags when it knows the exercise.
-  if(info&&(isLegacy(e.muscles)||isLegacy(e.secondary)||(!Array.isArray(e.muscles)&&isLegacy([e.muscle])))) return {primary:info.muscles.slice(0,3),secondary:info.sec.filter(m=>!info.muscles.includes(m))};
+  // The exercise list is the single source of muscle tags for exercises it knows (including the person's own edits in Setup → Exercises).
+  // Saved tags are only used for exercises not in the list. This also re-tags old sessions and plans (e.g. AI tags from before Dec 2026).
+  if(info) return {primary:info.muscles.slice(0,3),secondary:info.sec.filter(m=>!info.muscles.includes(m))};
   let primary=Array.isArray(e.muscles)&&e.muscles.length?cleanMains(e.muscles):cleanMains([e.muscle,...(info?info.muscles:[])]);
   if(!primary.length) primary=info?info.muscles.slice(0,3):[];
   const sec=fixMs(Array.isArray(e.secondary)?e.secondary:(info?info.sec:[]));
@@ -1221,13 +1222,14 @@ function normalizePlan(v){
   const kind=["strength","conditioning","hybrid"].includes(v.kind)?v.kind:(v.wod?"conditioning":"strength");
   if(!Array.isArray(v.exercises)) v.exercises=[];
   const ex=v.exercises.filter(e=>e&&e.name).slice(0,14).map(e=>{
-    const info=libFor(e.name);
-    let mains=cleanMains(Array.isArray(e.muscles)?e.muscles:[e.muscle]);
-    if(!mains.length) mains=info?(info.muscles||[info.muscle]).slice(0,3):["core"];
+    const info=LIB.find(x=>norm(x.name)===norm(e.name));
+    // Known exercises always take the exercise list's tags; the AI's tags only for exercises the list doesn't have.
+    let mains=info?info.muscles.slice(0,3):cleanMains(Array.isArray(e.muscles)?e.muscles:[e.muscle]);
+    if(!mains.length) mains=["core"];
     const rir=e.rir===null||e.rir===undefined||e.rir===""?null:Math.max(0,Math.min(5,Math.round(num(e.rir))));
     const w=e.weight===null||e.weight===undefined||e.weight===""?null:num(e.weight);
-    const sec=(Array.isArray(e.secondary)?e.secondary:(info?info.sec:[])).filter(x=>MUSCLES.includes(x)&&!mains.includes(x)).slice(0,6);
-    return {name:String(e.name).slice(0,60),muscle:mains[0],muscles:mains,secondary:sec,rir,sets:Math.max(1,Math.min(8,Math.round(num(e.sets)||3))),reps:String(e.reps||"8-10").replace("-","–").slice(0,12),weight:w&&w>0?w:null,restSec:Math.max(30,Math.min(300,Math.round(num(e.restSec)||90))),note:String(e.note||"").slice(0,140)};
+    const sec=(info?info.sec:fixMs(Array.isArray(e.secondary)?e.secondary:[])).filter(x=>MUSCLES.includes(x)&&!mains.includes(x)).slice(0,6);
+    return {name:info?info.name:String(e.name).slice(0,60),muscle:mains[0],muscles:mains,secondary:sec,rir,sets:Math.max(1,Math.min(8,Math.round(num(e.sets)||3))),reps:String(e.reps||"8-10").replace("-","–").slice(0,12),weight:w&&w>0?w:null,restSec:Math.max(30,Math.min(300,Math.round(num(e.restSec)||90))),note:String(e.note||"").slice(0,140)};
   });
   const wod=kind==="strength"?null:normalizeWod(v.wod);
   if(!ex.length&&!wod) throw new Error("bad");
