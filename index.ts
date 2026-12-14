@@ -22,7 +22,8 @@ const SYSTEM =
 
 // The reply must match this shape (structured outputs), so it always parses.
 // Keep in sync with normalizePlan() / normalizeWod() in index.html.
-const MUSCLES = ["chest", "back", "shoulders", "biceps", "triceps", "forearms", "quads", "hamstrings", "glutes", "calves", "core"];
+// Must match MUSCLES in index.html.
+const MUSCLES = ["chest", "upper back", "lower back", "front delts", "side & rear delts", "biceps", "triceps", "forearms", "quads", "hamstrings", "glutes", "adductors", "calves", "core"];
 const str = { type: "string" };
 const int = { type: "integer" };
 const nullable = (t: unknown) => ({ anyOf: [t, { type: "null" }] });
